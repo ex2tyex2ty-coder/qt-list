@@ -103,18 +103,18 @@ export function missingDates(items, now = Date.now()) {
   return [kstDate(now), kstDate(now, 1)].filter(d => !have.has(d));
 }
 
-// 빠진 날짜를 홈페이지에 물어 받은 것만 돌려줌. 실패한 날짜는 건너뜀 (다음 실행 때 다시)
-export async function fetchSuDays(dates, timeoutMs = 15000) {
+// 빠진 날짜를 홈페이지에 물어 받은 것만 돌려줌. 실패한 날짜는 건너뜀 (다음 실행 때 다시). onFail(날짜, 이유)로 이유를 알림
+export async function fetchSuDays(dates, timeoutMs = 15000, onFail = () => {}) {
   const out = [];
   for (const date of dates) {
     try {
       const res = await fetch(SU_URL, { method: 'POST', signal: AbortSignal.timeout(timeoutMs),
         headers: { 'Content-Type': 'application/json; charset=utf-8', Accept: 'application/json', 'User-Agent': SU_AGENT },
         body: JSON.stringify({ qt_ty: 'QT1', Base_de: date }) });
-      if (!res.ok) continue;
+      if (!res.ok) { onFail(date, 'http ' + res.status); continue; }
       const item = parseSuDay(await res.json(), date);
-      if (item) out.push(item);
-    } catch { /* 이 날짜는 건너뜀 */ }
+      if (item) out.push(item); else onFail(date, '알아볼 수 없는 답');
+    } catch (e) { onFail(date, String(e && (e.cause && e.cause.code || e.name || e.message))); }
   }
   return out;
 }

@@ -34,7 +34,9 @@ const old = readOld();
 let listed = [];
 try { listed = await fetchList(); } catch (e) { console.error('list failed:', e.message); }
 let items = mergeItems(old, listed);
-const fromSite = await fetchSuDays(missingDates(items));
+const wanted = missingDates(items);
+if (wanted.length) console.error('missing:', wanted.join(', '));
+const fromSite = await fetchSuDays(wanted, 15000, (date, why) => console.error('site failed:', date, why));
 if (fromSite.length) { items = mergeItems(items, fromSite); console.error('from site:', fromSite.map(i => i.date).join(', ')); }
 if (JSON.stringify(items) === JSON.stringify(old)) {
   console.error('no change');
