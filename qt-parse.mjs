@@ -74,6 +74,51 @@ export function checkList(body, now = Date.now()) {
   return 'ok';
 }
 
+// ---------- 대비책: 매일성경 홈페이지 (팟캐스트 목록이 늦게 올라오는 날) ----------
+// 성서유니온 홈페이지 '오늘의 묵상'이 날짜별로 내주는 정보에서 '본문 주소'(책·장·절)만 읽음.
+// 묵상 제목·해설·질문은 성서유니온 저작물이라 읽지도 보관하지도 않음.
+// 브라우저인 척하지 않고 아래 이름을 그대로 밝히며, 빠진 날짜만 하루 한두 번 물어봄.
+export const SU_URL = 'https://sum.su.or.kr:8888/Ajax/Bible/BodyMatterDetail';
+export const SU_AGENT = 'church-bible-qt/1.0 (reads the daily passage reference only)';
+const SU_BOOKS = { 창세기: '창', 출애굽기: '출', 레위기: '레', 민수기: '민', 신명기: '신', 여호수아: '수', 사사기: '삿', 룻기: '룻', 사무엘상: '삼상', 사무엘하: '삼하',
+  열왕기상: '왕상', 열왕기하: '왕하', 역대상: '대상', 역대하: '대하', 에스라: '스', 느헤미야: '느', 에스더: '에', 욥기: '욥', 시편: '시', 잠언: '잠', 전도서: '전', 아가: '아',
+  이사야: '사', 예레미야: '렘', 예레미야애가: '애', 에스겔: '겔', 다니엘: '단', 호세아: '호', 요엘: '욜', 아모스: '암', 오바댜: '옵', 요나: '욘', 미가: '미', 나훔: '나',
+  하박국: '합', 스바냐: '습', 학개: '학', 스가랴: '슥', 말라기: '말', 마태복음: '마', 마가복음: '막', 누가복음: '눅', 요한복음: '요', 사도행전: '행', 로마서: '롬',
+  고린도전서: '고전', 고린도후서: '고후', 갈라디아서: '갈', 에베소서: '엡', 빌립보서: '빌', 골로새서: '골', 데살로니가전서: '살전', 데살로니가후서: '살후',
+  디모데전서: '딤전', 디모데후서: '딤후', 디도서: '딛', 빌레몬서: '몬', 히브리서: '히', 야고보서: '약', 베드로전서: '벧전', 베드로후서: '벧후',
+  요한일서: '요일', 요한이서: '요이', 요한삼서: '요삼', 유다서: '유', 요한계시록: '계' };
+
+// 홈페이지 응답 한 건 → { date, ref } (물어본 날짜와 다르거나 알아볼 수 없으면 null — 틀린 본문을 넣느니 비워 둠)
+export function parseSuDay(json, date) {
+  if (!json || json.Base_de !== date || typeof json.Bible_name !== 'string' || typeof json.Bible_chapter !== 'string') return null;
+  const book = SU_BOOKS[json.Bible_name.replace(/\(.*$/, '').trim()];
+  if (!book) return null;
+  const ref = normalizeRef(book + ' ' + json.Bible_chapter);
+  return REF_OK.test(ref) ? { date, ref } : null;
+}
+
+// 목록에 없는 오늘·내일 날짜
+export function missingDates(items, now = Date.now()) {
+  const have = new Set((Array.isArray(items) ? items : []).map(i => i.date));
+  return [kstDate(now), kstDate(now, 1)].filter(d => !have.has(d));
+}
+
+// 빠진 날짜를 홈페이지에 물어 받은 것만 돌려줌. 실패한 날짜는 건너뜀 (다음 실행 때 다시)
+export async function fetchSuDays(dates, timeoutMs = 15000) {
+  const out = [];
+  for (const date of dates) {
+    try {
+      const res = await fetch(SU_URL, { method: 'POST', signal: AbortSignal.timeout(timeoutMs),
+        headers: { 'Content-Type': 'application/json; charset=utf-8', Accept: 'application/json', 'User-Agent': SU_AGENT },
+        body: JSON.stringify({ qt_ty: 'QT1', Base_de: date }) });
+      if (!res.ok) continue;
+      const item = parseSuDay(await res.json(), date);
+      if (item) out.push(item);
+    } catch { /* 이 날짜는 건너뜀 */ }
+  }
+  return out;
+}
+
 // 바깥에서 받은 목록(JSON)에서 형식이 맞는 것만 남김: [{ date: 'YYYY-MM-DD', ref: '사 47:1-15' }]
 export function cleanItems(list) {
   return (Array.isArray(list) ? list : [])

@@ -1,7 +1,8 @@
 // 매일성경(성서유니온) 공식 팟캐스트 목록에서 날짜별 '본문 주소'만 꺼내 qt.json 에 모음.
+// 목록이 늦는 날에는 성서유니온 홈페이지 '오늘의 묵상'에서 오늘·내일 본문 주소만 받아 채움.
 // 제목·해설은 가져오지 않음. GitHub Actions 가 정해진 시간마다 실행.
 import fs from 'node:fs';
-import { LOOKUP_URL, LOOKUP_URL_SHORT, parseEpisodes, mergeItems, cleanItems } from './qt-parse.mjs';
+import { LOOKUP_URL, LOOKUP_URL_SHORT, parseEpisodes, mergeItems, cleanItems, missingDates, fetchSuDays } from './qt-parse.mjs';
 
 const FILE = new URL('./qt.json', import.meta.url);
 const FETCH_TIMEOUT_MS = 20000;
@@ -29,7 +30,12 @@ function readOld() {
 }
 
 const old = readOld();
-const items = mergeItems(old, await fetchList());
+// 팟캐스트 목록이 늦거나 실패해도, 오늘·내일이 비면 매일성경 홈페이지에서 본문 주소만 받아 채움
+let listed = [];
+try { listed = await fetchList(); } catch (e) { console.error('list failed:', e.message); }
+let items = mergeItems(old, listed);
+const fromSite = await fetchSuDays(missingDates(items));
+if (fromSite.length) { items = mergeItems(items, fromSite); console.error('from site:', fromSite.map(i => i.date).join(', ')); }
 if (JSON.stringify(items) === JSON.stringify(old)) {
   console.error('no change');
 } else {
